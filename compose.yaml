@@ -1,0 +1,45 @@
+services:
+  api:
+    build: .
+    environment:
+      STT_TOKEN: ${STT_TOKEN:?Set STT_TOKEN}
+      PROVIDER: local
+    ports: ["127.0.0.1:8080:8080"]
+    read_only: true
+    stop_grace_period: 130s
+    depends_on:
+      speech:
+        condition: service_healthy
+  weights:
+    image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+    volumes:
+      - models:/home/ubuntu/.cache/huggingface/hub
+    entrypoint: ["python", "-c"]
+    command:
+      - |
+        from pathlib import Path
+        from huggingface_hub import snapshot_download
+        path = Path(snapshot_download('Systran/faster-whisper-small', revision='536b0662742c02347bc0e980a01041f333bce120'))
+        ref = path.parents[1] / 'refs' / 'main'
+        ref.parent.mkdir(exist_ok=True)
+        ref.write_text(path.name)
+  speech:
+    depends_on:
+      weights:
+        condition: service_completed_successfully
+    image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+    environment:
+      WHISPER__TTL: "-1"
+      WHISPER__COMPUTE_TYPE: int8
+      ENABLE_UI: "false"
+      LOG_LEVEL: warning
+    volumes:
+      - models:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8000/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10m
+      retries: 6
+volumes:
+  models:

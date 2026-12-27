@@ -1,0 +1,19 @@
+body{background:#f4f5ef;color:#143933;font:16px system-ui;margin:0}
+main{width:min(900px,90%);margin:6vh auto}
+header,section{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header b{font-size:20px}
+#state{background:#d9efe1;padding:8px 16px;border-radius:22px;font-size:14px;overflow-wrap:anywhere}
+h1{font:normal clamp(36px,6vw,62px) Georgia;letter-spacing:-2px;margin:8vh 0 0}
+p,footer{color:#48655f}
+section{margin:36px 0 22px;align-items:end}
+label{display:grid;gap:8px;flex:1;font-size:14px;font-weight:600}
+input,select,button{font:inherit;font-size:16px;border:1px solid #cad8ce;border-radius:10px;background:white;padding:0 16px;height:48px;color:inherit;box-sizing:border-box}
+button{cursor:pointer;background:#126453;color:white;border:none;font-weight:600}
+button:disabled{opacity:.6}
+#clear{background:transparent;color:#126453;height:32px}
+article{background:white;padding:26px;border:1px solid #dae1d8;border-radius:18px}
+article header{border-bottom:1px solid #e9eee9;padding-bottom:16px}
+#notes{min-height:210px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:21px;line-height:1.6;padding-top:20px}
+#notes:empty:before{content:'Waiting for speech…';color:#788a82}
+footer{font-size:13px;margin-top:20px}
+@media(max-width:620px){section>*{width:100%;flex-basis:100%}label{min-width:0}}

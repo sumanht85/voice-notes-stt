@@ -1,0 +1,12 @@
+.env*
+*.wav
+*.mp3
+*.m4a
+*.webm
+*.ogg
+*.flac
+*.pem
+*.key
+*.log
+node_modules/
+secrets/

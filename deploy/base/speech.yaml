@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: speech
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: speech}
+  template:
+    metadata:
+      labels: {app: speech}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: weights
+          image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+          securityContext:
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: HOME, value: /cache}
+            - {name: HF_HOME, value: /cache/hf}
+            - {name: WHISPER__TTL, value: "-1"}
+            - {name: WHISPER__COMPUTE_TYPE, value: int8}
+            - {name: ENABLE_UI, value: "false"}
+            - {name: LOG_LEVEL, value: warning}
+          volumeMounts:
+            - {name: cache, mountPath: /cache}
+          command: ["python", "-c"]
+          args:
+            - |
+                from pathlib import Path
+                from huggingface_hub import snapshot_download
+                path = Path(snapshot_download('Systran/faster-whisper-small', revision='536b0662742c02347bc0e980a01041f333bce120'))
+                ref = path.parents[1] / 'refs' / 'main'
+                ref.parent.mkdir(exist_ok=True)
+                ref.write_text(path.name)
+      containers:
+        - name: speech
+          image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
+          securityContext:
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: HOME, value: /cache}
+            - {name: HF_HOME, value: /cache/hf}
+            - {name: WHISPER__TTL, value: "-1"}
+            - {name: WHISPER__COMPUTE_TYPE, value: int8}
+            - {name: ENABLE_UI, value: "false"}
+            - {name: LOG_LEVEL, value: warning}
+          ports: [{containerPort: 8000}]
+          resources:
+            requests: {cpu: 500m, memory: 768Mi}
+            limits: {cpu: "2", memory: 3Gi}
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: cache, mountPath: /cache}
+      volumes:
+        - name: cache
+          emptyDir: {sizeLimit: 4Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: speech
+spec:
+  selector: {app: speech}
+  ports: [{port: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: speech-private
+spec:
+  podSelector:
+    matchLabels: {app: speech}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: speech-api}
+      ports: [{port: 8000}]

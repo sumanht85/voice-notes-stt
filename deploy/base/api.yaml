@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: speech-api
+spec:
+  selector:
+    matchLabels: {app: speech-api}
+  template:
+    metadata:
+      labels: {app: speech-api}
+    spec:
+      terminationGracePeriodSeconds: 130
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: speech-api:local
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - name: STT_TOKEN
+              valueFrom:
+                secretKeyRef: {name: speech-auth, key: token}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /readyz, port: 8080}
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet: {path: /livez, port: 8080}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: "1", memory: 768Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: speech-api
+spec:
+  selector: {app: speech-api}
+  ports: [{name: http, port: 8080}]
+
