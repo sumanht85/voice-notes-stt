@@ -10,6 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test && node --check public/app.mjs
+      - run: npm ci --ignore-scripts && node --test && node --check public/app.mjs
       - run: kubectl kustomize deploy/base && kubectl kustomize deploy/openshift
       - run: docker build -t speech-api:ci .
+

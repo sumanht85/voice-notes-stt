@@ -1,6 +1,6 @@
 # Speech-to-text service and rollout plan
 
-The caller sends one completed recording to a Node.js 24 gateway. It checks the bearer token, process limits, media type, size and file signature, then submits multipart audio to one configured engine. It returns text in the source language. There is no automatic cloud fallback. This version targets short clips from trusted clients. Live microphone captions need a streaming interface.
+The caller sends one completed recording to a Node.js 24 gateway. It checks the bearer token, process limits, media type, size and file signature, then submits multipart audio to one configured engine. It returns text in the source language. There is no automatic cloud fallback. This version targets short clips from trusted clients. The separate /v1/live WebSocket handles microphone input in local mode.
 
 ## Local quickstart
 
@@ -14,7 +14,7 @@ Supply your own sample.wav. Initial startup downloads images and multilingual Wh
 
 ## Managed alternative
 
-Stop Compose to free port 8080. Keep STT_TOKEN set and inject OPENAI_API_KEY separately through your secret manager. Run in PowerShell
+Stop Compose to free port 8080. Run npm ci. Keep STT_TOKEN set and inject OPENAI_API_KEY separately through your secret manager. Run in PowerShell
 
     $env:PROVIDER = "openai"
     node server.mjs
@@ -34,7 +34,7 @@ GET /livez checks gateway liveness. GET /readyz checks drain state and local eng
 ## Release plan
 
 1. Establish acceptance targets with product owners. Collect consented, manually transcribed samples for each language, accent, noise level and clip length. Include silence, names and numbers. Keep a held-out set.
-2. Run node --test. Run real end-to-end uploads including malformed audio, silence and concurrent requests. Measure word or character error rate, critical term accuracy, p95 latency by duration, peak RAM and cost per audio hour. Include idle compute and maintenance for local inference. Compare managed mode only on approved samples. Choose the least expensive option meeting quality, privacy and latency targets.
+2. Run npm ci and node --test. Run real end-to-end uploads including malformed audio, silence and concurrent requests. Measure word or character error rate, critical term accuracy, p95 latency by duration, peak RAM and cost per audio hour. Include idle compute and maintenance for local inference. Compare managed mode only on approved samples. Choose the least expensive option meeting quality, privacy and latency targets.
 3. Harden deployment. Pin tested container digests and model revisions, scan images, isolate the inference network and set CPU and memory limits. Put TLS, identity checks, per-client quotas and a matching upload cap at ingress. Keep the shared token server-side and rotate it. For untrusted uploads add sandboxed media inspection and enforce decoded duration before inference. Review retention, access and logging across all components.
 4. Load test the default four concurrent requests and 30 starts per minute per process. Tune capacity to hardware and use shared quotas across replicas. Allow for multiple in-memory copies per upload. Gateway upload timeout is approximately 30 seconds and inference timeout is 90 seconds. Set ingress deadlines accordingly. Use a queue, encrypted expiring storage and job IDs for longer files.
 5. Canary a small traffic share. Alert on latency, failures, saturation, memory and spend. Run a synthetic known-phrase probe. Roll back to the last tested image and model pair on regression. Confirm shutdown drains before replacing replicas.

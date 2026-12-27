@@ -23,6 +23,10 @@ services:
         ref = path.parents[1] / 'refs' / 'main'
         ref.parent.mkdir(exist_ok=True)
         ref.write_text(path.name)
+        tiny = Path(snapshot_download('Systran/faster-whisper-tiny', revision='d90ca5fe260221311c53c58e660288d3deb8d356'))
+        tiny_ref = tiny.parents[1] / 'refs' / 'main'
+        tiny_ref.parent.mkdir(exist_ok=True)
+        tiny_ref.write_text(tiny.name)
   speech:
     depends_on:
       weights:
@@ -31,6 +35,7 @@ services:
     environment:
       WHISPER__TTL: "-1"
       WHISPER__COMPUTE_TYPE: int8
+      WHISPER__CPU_THREADS: "4"
       ENABLE_UI: "false"
       LOG_LEVEL: warning
     volumes:

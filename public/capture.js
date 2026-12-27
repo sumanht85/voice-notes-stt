@@ -1,23 +1,22 @@
 class Capture extends AudioWorkletProcessor {
   constructor(){
     super();
-    this.samples=new Float32Array(sampleRate*6);
-    this.n=this.quiet=0;
+    this.frame=new Int16Array(800);
+    this.n=0;
     this.port.onmessage=()=>{this.done=true;this.flush();this.port.postMessage(null)};
   }
   flush(){
-    if(this.n>this.quiet)this.port.postMessage(this.samples.slice(0,this.n));
-    this.n=this.quiet=0;
+    if(!this.n)return;
+    const data=this.frame.slice(0,this.n).buffer;
+    this.port.postMessage(data,[data]);
+    this.n=0;
   }
   process(inputs){
     if(this.done)return false;
     const frame=inputs[0]?.[0];
-    if(!frame)return true;
-    const quiet=frame.every(v=>Math.abs(v)<0.012);
-    for(const x of frame){
-      this.samples[this.n++]=x;
-      this.quiet=quiet?this.quiet+1:0;
-      if(this.n===this.samples.length || (this.n>=sampleRate*3 && this.quiet>sampleRate*.4))this.flush();
+    if(frame)for(const x of frame){
+      this.frame[this.n++]=Math.max(-32768,Math.min(32767,Math.round(x*32768)));
+      if(this.n===800)this.flush();
     }
     return true;
   }

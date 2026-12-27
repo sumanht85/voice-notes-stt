@@ -26,6 +26,7 @@ spec:
             - {name: HF_HOME, value: /cache/hf}
             - {name: WHISPER__TTL, value: "-1"}
             - {name: WHISPER__COMPUTE_TYPE, value: int8}
+            - {name: WHISPER__CPU_THREADS, value: "4"}
             - {name: ENABLE_UI, value: "false"}
             - {name: LOG_LEVEL, value: warning}
           volumeMounts:
@@ -39,6 +40,10 @@ spec:
                 ref = path.parents[1] / 'refs' / 'main'
                 ref.parent.mkdir(exist_ok=True)
                 ref.write_text(path.name)
+                tiny = Path(snapshot_download('Systran/faster-whisper-tiny', revision='d90ca5fe260221311c53c58e660288d3deb8d356'))
+                tiny_ref = tiny.parents[1] / 'refs' / 'main'
+                tiny_ref.parent.mkdir(exist_ok=True)
+                tiny_ref.write_text(tiny.name)
       containers:
         - name: speech
           image: ghcr.io/speaches-ai/speaches@sha256:21e3df06d842fb7802ab470dd77c25f0e8c0d22950e8d8c6ae886e851af53ef8
@@ -51,12 +56,13 @@ spec:
             - {name: HF_HOME, value: /cache/hf}
             - {name: WHISPER__TTL, value: "-1"}
             - {name: WHISPER__COMPUTE_TYPE, value: int8}
+            - {name: WHISPER__CPU_THREADS, value: "4"}
             - {name: ENABLE_UI, value: "false"}
             - {name: LOG_LEVEL, value: warning}
           ports: [{containerPort: 8000}]
           resources:
             requests: {cpu: 500m, memory: 768Mi}
-            limits: {cpu: "2", memory: 3Gi}
+            limits: {cpu: "4", memory: 3Gi}
           startupProbe:
             httpGet: {path: /health, port: 8000}
             periodSeconds: 10

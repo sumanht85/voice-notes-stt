@@ -1,0 +1,1 @@
+{"name":"voice-notes-stt","private":true,"scripts":{"test":"node --test"},"dependencies":{"ws":"8.23.4"}}

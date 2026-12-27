@@ -1,6 +1,6 @@
 # Voice Notes STT
 
-Multilingual speech recognition for microphone dictation and audio uploads. A Node.js 24 gateway serves the browser and calls a private Speaches container running Faster-Whisper Small on CPU. The default deployment uses no hosted transcription service or cloud API key.
+Multilingual speech recognition for microphone dictation and audio uploads. A Node.js 24 gateway serves the browser and calls a private Speaches container running Faster-Whisper Tiny for live captions and Small for file uploads on CPU. The default deployment uses no hosted transcription service or cloud API key.
 
 ## Run on Minikube
 
@@ -17,9 +17,9 @@ The first install pulls container images and a pinned model snapshot from Huggin
 
 ## How speech reaches the page
 
-An AudioWorklet captures mono PCM. It sends independent WAV clips after a quiet pause from three seconds onward, with a hard cut at six seconds. Stop flushes the last voiced clip. Results appear in order as each HTTP request completes. A maximum of four pending clips bounds memory. If the model falls behind the page stops and warns of omitted audio.
+The browser sends a continuous stream of 50 ms mono PCM frames to /v1/live over a same-origin WebSocket. A first JSON message supplies token and optional language. Wait for ready before sending 16 kHz signed little-endian 16-bit binary samples. Send the text message stop to flush. Each partial message replaces the draft. Append final messages once and wait for done.
 
-Expect phrase-level delay. Hard cuts can split words. Quiet voices may be missed. Select a language for short clips where auto-detection is unreliable. The page offers 26 language hints plus automatic detection per clip. Evaluate mixed-language speech separately. This is segmented near-real-time transcription without partial word updates or speaker identification.
+The gateway runs rolling recognition with multilingual Tiny after at least 800 ms of new audio, skipping intermediate drafts while busy. It commits after 500 ms of silence, eight seconds of audio or Stop. Drafts may change. Hard cuts can split words and quiet voices may be missed. Select a language for more reliable short clips. The page offers 26 language hints plus automatic detection. Two simultaneous live sessions per process are supported, each limited to 30 minutes. Configure reverse proxies to preserve Host, Origin and WebSocket upgrades. Live mode requires the local backend.
 
 For file uploads send raw bytes to POST /v1/transcriptions. Optionally pass X-Language with a supported two-letter language code such as hi, te, es or en. Omit it for automatic detection. See [API and operations](OPERATIONS.md) for Docker Compose, limits, errors and rollout planning.
 
@@ -33,6 +33,6 @@ For file uploads send raw bytes to POST /v1/transcriptions. Optionally pass X-La
 
 ## Development
 
-Run node --test with Node 24. The suite uses simulated engine responses and checks capture framing, language forwarding, authentication, overload handling and timeouts. For a live smoke test speak a known phrase and verify both automatic and fixed-language output, including the last words after pressing Stop. Use synthetic audio for bug reports. Keep recordings and transcripts out of issues and logs.
+Run npm ci followed by node --test with Node 24. The suite uses simulated engine responses and checks capture framing, language forwarding, authentication, overload handling and timeouts. For a live smoke test speak a known phrase and verify both automatic and fixed-language output, including the last words after pressing Stop. Use synthetic audio for bug reports. Keep recordings and transcripts out of issues and logs.
 
 [Speaches](https://speaches.ai/) and the [model weights](https://huggingface.co/Systran/faster-whisper-small) are external dependencies governed by their own terms.

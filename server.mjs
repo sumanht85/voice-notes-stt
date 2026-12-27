@@ -1,3 +1,4 @@
+import {attachLive} from './live.mjs';
 import { createServer } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
@@ -117,8 +118,9 @@ export function build({token, key, provider='local', request=fetch, log=console.
       log(JSON.stringify({id,status:res.writableEnded?res.statusCode:499,upstream,bytes,ms:Date.now()-start}));
     }
   });
+  const stopLive=attachLive(server,{expected,endpoint,local,request});
   server.maxConnections=128;
-  server.drain=()=>{draining=true;server.close()};
+  server.drain=()=>{draining=true;stopLive();server.close()};
   return server;
 }
 
@@ -127,4 +129,5 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   server.listen(8080,process.env.HOST || '127.0.0.1');
   for(const event of ['SIGINT','SIGTERM']) process.once(event,()=>server.drain());
 }
+
 

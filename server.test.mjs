@@ -85,7 +85,7 @@ test('local mode keeps credentials out of the model server',async t=>{
 import {wav as encode} from './public/pcm.mjs';
 import {runInNewContext} from 'node:vm';
 import {readFileSync} from 'node:fs';
-test('microphone emits separate WAV clips and flushes final speech',()=>{
+test('microphone sends 50ms frames and flushes tail',()=>{
   const events=[];
   let Processor;
   runInNewContext(readFileSync('public/capture.js','utf8'),{
@@ -95,8 +95,12 @@ test('microphone emits separate WAV clips and flushes final speech',()=>{
   const capture=new Processor();
   capture.process([[new Float32Array(97000).fill(.25)]]);
   capture.port.onmessage();
-  assert.deepEqual(events.map(x=>x?.length),[96000,1000,undefined]);
-  const view=new DataView(encode(events[1],16000));
+  assert.equal(events.length,123);
+  assert.equal(events[0].byteLength,1600);
+  assert.equal(events.at(-2).byteLength,400);
+  assert.equal(events.at(-1),null);
+  assert.equal(new Int16Array(events[0])[0],8192);
+  const view=new DataView(encode(new Float32Array(1000).fill(.25),16000));
   assert.equal(view.getUint32(24,true),16000);
   assert.equal(view.getUint32(40,true),2000);
   assert.equal(view.getInt16(44,true),8192);
@@ -116,5 +120,32 @@ test('model outage fails readiness only',async t=>{
   const {url}=await fixture(t,{provider:'local',request:async()=>{throw Error()}});
   assert.equal((await fetch(url+'/readyz')).status,503);
   assert.equal((await fetch(url+'/livez')).status,200);
+});
+
+import WebSocket from 'ws';
+test('stream authenticates, sends provisional text before stop and commits once',async t=>{
+  let model;
+  const {url}=await fixture(t,{provider:'local',request:async(_,o)=>{
+    model=o.body.get('model');
+    return Response.json({text:'hello'});
+  }});
+  const connect=()=>new WebSocket(url.replace('http','ws')+'/v1/live',{origin:url});
+  const bad=connect();
+  await once(bad,'open');
+  bad.send('{}');
+  assert.equal((await once(bad,'close'))[0],1008);
+  const ws=connect();
+  await once(ws,'open');
+  ws.send(JSON.stringify({token,language:'en'}));
+  assert.equal(JSON.parse((await once(ws,'message'))[0]).type,'ready');
+  const types=[];
+  ws.on('message',data=>types.push(JSON.parse(data).type));
+  for(let i=0;i<16;i++)ws.send(Buffer.alloc(1600,12));
+  await once(ws,'message');
+  assert.deepEqual(types,['partial']);
+  assert.equal(model,'Systran/faster-whisper-tiny');
+  ws.send('stop');
+  await once(ws,'close');
+  assert.deepEqual(types,['partial','final','done']);
 });
 
