@@ -16,7 +16,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: api
-          image: speech-api:local
+          image: speech-api:0.2.0
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -27,14 +27,23 @@ spec:
               valueFrom:
                 secretKeyRef: {name: speech-auth, key: token}
           ports: [{containerPort: 8080}]
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          startupProbe:
+            httpGet: {path: /readyz, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 60
           readinessProbe:
             httpGet: {path: /readyz, port: 8080}
             timeoutSeconds: 4
           livenessProbe:
             httpGet: {path: /livez, port: 8080}
           resources:
-            requests: {cpu: 50m, memory: 96Mi}
-            limits: {cpu: "1", memory: 768Mi}
+            requests: {cpu: 500m, memory: 768Mi}
+            limits: {cpu: "4", memory: 3Gi}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
 ---
 apiVersion: v1
 kind: Service

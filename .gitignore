@@ -10,3 +10,7 @@
 *.log
 node_modules/
 secrets/
+__pycache__/
+.pytest_cache/
+models/
+.venv/

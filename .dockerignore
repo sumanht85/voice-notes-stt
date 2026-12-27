@@ -1,6 +1,4 @@
 *
-!server.mjs
-!Dockerfile
+!requirements.txt
+!*.py
 !public/
-!package*.json
-!live.mjs

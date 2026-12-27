@@ -2,14 +2,4 @@ resources: [../base]
 images:
   - name: speech-api
     newName: registry.example.com/team/speech-api
-    newTag: v1
-patches:
-  - target:
-      kind: Deployment
-      name: speech
-    patch: |-
-      - op: remove
-        path: /spec/template/spec/containers/0/securityContext/runAsUser
-      - op: remove
-        path: /spec/template/spec/initContainers/0/securityContext/runAsUser
-
+    newTag: 0.2.0
