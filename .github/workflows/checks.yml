@@ -1,4 +1,4 @@
-name: Gateway checks
+name: Python service checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -7,10 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts && node --test && node --check public/app.mjs
+      - run: docker build --target test .
       - run: kubectl kustomize deploy/base && kubectl kustomize deploy/openshift
       - run: docker build -t speech-api:ci .
-
+      - run: docker run --rm --network none --read-only --tmpfs /tmp speech-api:ci python -c "from engine import Engine; Engine()"

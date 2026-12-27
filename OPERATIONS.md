@@ -1,45 +1,42 @@
-# Speech-to-text service and rollout plan
+# Operating Voice Notes STT 0.2.0
 
-The caller sends one completed recording to a Node.js 24 gateway. It checks the bearer token, process limits, media type, size and file signature, then submits multipart audio to one configured engine. It returns text in the source language. There is no automatic cloud fallback. This version targets short clips from trusted clients. The separate /v1/live WebSocket handles microphone input in local mode.
+## Migration from 0.1.0
 
-## Local quickstart
+The browser, local token, service name and main endpoints remain the same. FastAPI now owns both models. There is no Speaches dependency or hosted fallback. Deploy the CPU manifest into the existing namespace. Verify the version at /openapi.json, exercise the microphone and a real file, then retire only the former speech Deployment, speech Service and speech-private NetworkPolicy. The speech-api Deployment, speech-api Service and speech-auth Secret remain.
 
-Use Docker Desktop with Linux containers and Node 24 for the test command. In PowerShell in this directory run
+Rollback requires the 0.1.0 manifests and gateway image, including the separate model deployment. A deployment rollback alone will not recreate it. Check out the old tag in a separate worktree, run its local.ps1 and restart the tunnel. Preserve the Secret. For shared environments use immutable image digests, staged traffic and your normal release process.
 
-    $env:STT_TOKEN = node -p "require('crypto').randomBytes(32).toString('hex')"
-    docker compose up --build -d --wait
-    curl.exe -H "Authorization: Bearer $env:STT_TOKEN" -H "Content-Type: audio/wav" --data-binary "@sample.wav" http://127.0.0.1:8080/v1/transcriptions
+## Local benchmark
 
-Supply your own sample.wav. Initial startup downloads images and multilingual Whisper small weights. The model cache persists across docker compose down. Speaches runs on CPU on the Compose network with no published model port. Only the gateway binds to host loopback. No OpenAI key is needed. For isolated deployments provision weights first, restrict egress and verify cold starts with the network blocked.
+Two sequential Edge runs per build on the same Minikube cluster, with an English language hint and a synthetic two-sentence microphone recording. Times start at the first binary audio frame and include capture buffering. Both final transcripts preserved the words in the sample.
 
-## Managed alternative
+| Local build | First draft, run 1 | First draft, run 2 | Last final, run 1 | Last final, run 2 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.1.0 Node.js and Speaches | 2.555 s | 1.908 s | 8.738 s | 8.607 s |
+| 0.2.0 Python and direct inference | 0.964 s | 0.946 s | 7.368 s | 8.178 s |
 
-Stop Compose to free port 8080. Run npm ci. Keep STT_TOKEN set and inject OPENAI_API_KEY separately through your secret manager. Run in PowerShell
+These are smoke tests. The service also changed its draft interval, decoding settings, voice detection and startup warm-up. This comparison cannot isolate the effect of Python. Early drafts sometimes contained incorrect words. Before deployment measure first useful text, finalization delay after speech ends, word or character error rate, peak RAM and concurrent throughput across representative languages and environments. Test real microphones, background noise and code switching with consent.
 
-    $env:PROVIDER = "openai"
-    node server.mjs
+## Configuration and capacity
 
-Use the same curl request. Managed mode sends the recording to OpenAI for gpt-transcribe. Confirm data handling terms and budget before enabling. Compose explicitly selects local mode.
+Use one Uvicorn worker per container. Extra processes duplicate weights. CPU defaults are STT_DEVICE=cpu, STT_COMPUTE=int8, STT_THREADS=4 and STT_MODELS=models. The image embeds pinned model revisions and sets HF_HUB_OFFLINE=1. The CPU deployment requests 500m CPU and 768 MiB memory and limits the pod to 4 CPUs and 3 GiB. These are starting values.
 
-## HTTP contract
+Each process supports two live sessions and two admitted uploads with separate single-worker inference queues for streaming and files. HTTP admission allows 30 uploads per rolling minute. Uploads have a 30-second transfer timeout and a 90-second inference deadline. A native inference call may continue until it exits even after timeout. Live sessions expire after 30 minutes or 30 seconds of input inactivity. Keep sending silence while listening. Overload closes the socket with 1013. Invalid frames and authentication use 1008.
 
-POST /v1/transcriptions takes raw binary audio, one recording per request, no multipart wrapper. Accepted Content-Type values are audio/wav, audio/mpeg (MP3), audio/mp4 (M4A), audio/webm, audio/ogg and audio/flac. Limit 24,000,000 bytes. Signature checks are preliminary. The engine validates decoding. A byte limit alone does not bound recording duration.
+Handle 401 by checking credentials, 400/413/415/422 by checking input and 429/503 with bounded backoff. For 504 reduce recording length or increase compute. Health probes cover process startup and model initialization. Use a synthetic speech probe to detect quality or latency regressions.
 
-    {"text":"See you tomorrow.","model":"Systran/faster-whisper-small","request_id":"example-id"}
+## GPU option
 
-Errors use {"error":{"code":"invalid_audio"},"request_id":"example-id"}. Match X-Request-Id with gateway logs. Fix 400/401/404/405/413/415/422 before retrying. Respect Retry-After for 429 and busy 503. For 502/503/504 use bounded backoff with jitter only if duplicate processing and billing are acceptable. No idempotency guarantee. Very large uploads can see a closed connection before reading 413.
+Build the CPU image first, then run
 
-GET /livez checks gateway liveness. GET /readyz checks drain state and local engine HTTP health. Neither runs inference. Monitor the model separately. Gateway logs for admitted requests contain IDs, byte counts, elapsed milliseconds and status codes. It buffers audio in memory and writes no audio or transcript files. Audit engine and proxy logs separately.
+    docker build -f Dockerfile.gpu -t speech-api:0.2.0-gpu .
+    kubectl kustomize deploy/gpu
 
-## Release plan
+The GPU Dockerfile adds CUDA 12 cuBLAS and cuDNN 9 runtime libraries. Use compatible NVIDIA host drivers and the NVIDIA container runtime or Kubernetes device plugin. Publish the GPU image to a reachable registry and update the image reference before applying. The overlay requests one GPU. Check available VRAM and compatibility before enabling FP16. No GPU hardware validation was performed.
 
-1. Establish acceptance targets with product owners. Collect consented, manually transcribed samples for each language, accent, noise level and clip length. Include silence, names and numbers. Keep a held-out set.
-2. Run npm ci and node --test. Run real end-to-end uploads including malformed audio, silence and concurrent requests. Measure word or character error rate, critical term accuracy, p95 latency by duration, peak RAM and cost per audio hour. Include idle compute and maintenance for local inference. Compare managed mode only on approved samples. Choose the least expensive option meeting quality, privacy and latency targets.
-3. Harden deployment. Pin tested container digests and model revisions, scan images, isolate the inference network and set CPU and memory limits. Put TLS, identity checks, per-client quotas and a matching upload cap at ingress. Keep the shared token server-side and rotate it. For untrusted uploads add sandboxed media inspection and enforce decoded duration before inference. Review retention, access and logging across all components.
-4. Load test the default four concurrent requests and 30 starts per minute per process. Tune capacity to hardware and use shared quotas across replicas. Allow for multiple in-memory copies per upload. Gateway upload timeout is approximately 30 seconds and inference timeout is 90 seconds. Set ingress deadlines accordingly. Use a queue, encrypted expiring storage and job IDs for longer files.
-5. Canary a small traffic share. Alert on latency, failures, saturation, memory and spend. Run a synthetic known-phrase probe. Roll back to the last tested image and model pair on regression. Confirm shutdown drains before replacing replicas.
+## OpenShift
 
-## References
-
-[Speaches installation](https://speaches.ai/installation/) · [Transcription API](https://speaches.ai/usage/speech-to-text/) · [Configuration](https://speaches.ai/configuration/) · [OpenAI speech guide](https://developers.openai.com/api/docs/guides/speech-to-text)
-
+1. Build, scan and mirror the image to the approved internal registry. Replace the placeholder image in deploy/openshift/kustomization.yaml. Verify redistribution terms for bundled weights. Supply the speech-auth Secret with key token via the organization's secret manager.
+2. Render with kubectl kustomize deploy/openshift. Validate with oc apply --dry-run=server -k deploy/openshift -n YOUR_PROJECT and apply after review. The arbitrary UID container smoke test ran offline with group 0, a read-only root filesystem and writable /tmp. Test the actual security context constraints, quotas and registry access in the target project.
+3. Start with oc port-forward service/speech-api 18081:8080 -n YOUR_PROJECT. For broader access use an authenticated TLS route with WebSocket support, preserved Host and Origin, deliberate timeouts and ingress limits. Replace shared browser tokens with per-user authentication and apply shared quotas before multi-user use.
+4. Restrict network access, disable unnecessary public docs, audit retention and keep raw audio, transcript contents and tokens out of logs. Media decoding runs in the API process. Isolate decoding and review codec security before accepting untrusted public uploads. Track errors and latency at ingress and monitor pod resources. Test restarts and rolling updates with active sessions.

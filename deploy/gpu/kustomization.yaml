@@ -1,0 +1,15 @@
+resources: [../base]
+images:
+  - name: speech-api
+    newTag: 0.2.0-gpu
+patches:
+  - target:
+      kind: Deployment
+      name: speech-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources/limits/nvidia.com~1gpu
+        value: 1
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 6Gi
