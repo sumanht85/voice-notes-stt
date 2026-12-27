@@ -1,1 +1,12 @@
-{"name":"voice-notes-stt","private":true,"scripts":{"test":"node --test"},"dependencies":{"ws":"8.23.4"}}
+{
+  "name": "voice-notes-stt",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  },
+  "version": "0.1.0",
+  "license": "MIT"
+}

@@ -36,3 +36,7 @@ For file uploads send raw bytes to POST /v1/transcriptions. Optionally pass X-La
 Run npm ci followed by node --test with Node 24. The suite uses simulated engine responses and checks capture framing, language forwarding, authentication, overload handling and timeouts. For a live smoke test speak a known phrase and verify both automatic and fixed-language output, including the last words after pressing Stop. Use synthetic audio for bug reports. Keep recordings and transcripts out of issues and logs.
 
 [Speaches](https://speaches.ai/) and the [model weights](https://huggingface.co/Systran/faster-whisper-small) are external dependencies governed by their own terms.
+
+## License
+
+Voice Notes STT is available under the [MIT License](LICENSE). The license covers the original project code. Third-party packages, images and model weights retain their respective licenses.
